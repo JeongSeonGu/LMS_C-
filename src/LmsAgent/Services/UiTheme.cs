@@ -39,6 +39,10 @@ public static class UiTheme
     public static readonly Color Success = Color.FromArgb(21, 128, 61);    // #15803D
     public static readonly Color Danger = Color.FromArgb(196, 43, 28);     // #C42B1C
 
+    /// <summary>학사 일정 달력(월간 보기·배경화면 오버레이)에서 토요일·일요일 날짜를
+    /// 강조하는 전용 색입니다. Danger(경고색)와 의도가 달라 별도로 둡니다.</summary>
+    public static readonly Color Weekend = Color.FromArgb(0xFA, 0x48, 0x48); // #FA4848
+
     // ── 모던 디자인 전용 추가 색상(네이비 사이드바 등, 위 공용 팔레트로는 못 담는 색) ──
     public static readonly Color ModernNavy = Color.FromArgb(20, 33, 61);        // #14213D 사이드바 배경
     public static readonly Color ModernNavyActive = Color.FromArgb(44, 74, 134); // #2C4A86 선택된 메뉴/아바타

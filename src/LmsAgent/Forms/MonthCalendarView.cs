@@ -108,7 +108,7 @@ public sealed class MonthCalendarView : UserControl
         using var dayFont = new Font("맑은 고딕", 9F);
         using var eventFont = new Font("맑은 고딕", 8F);
         using var gridPen = new Pen(UiTheme.Border);
-        using var weekendBrush = new SolidBrush(UiTheme.Danger);
+        using var weekendBrush = new SolidBrush(UiTheme.Weekend);
         using var weekdayBrush = new SolidBrush(UiTheme.SkyDark);
 
         // 헤더 띠(하늘색)로 요일 행을 구분한다.
@@ -156,7 +156,8 @@ public sealed class MonthCalendarView : UserControl
             }
             else
             {
-                using var dayBrush = new SolidBrush(UiTheme.TextPrimary);
+                var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                using var dayBrush = new SolidBrush(isWeekend ? UiTheme.Weekend : UiTheme.TextPrimary);
                 g.DrawString(dayNumber.ToString(), dayFont, dayBrush, cellRect.X + 4, cellRect.Y + 2);
             }
 

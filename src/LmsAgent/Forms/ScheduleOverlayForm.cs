@@ -141,7 +141,8 @@ public sealed class ScheduleOverlayForm : Form
             g.DrawLine(separator, x, top, x, Height - 8);
 
             var isToday = day.Date == DateTime.Today;
-            using var dayBrush = new SolidBrush(isToday ? UiTheme.Orange : Color.White);
+            var isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+            using var dayBrush = new SolidBrush(isToday ? UiTheme.Orange : isWeekend ? UiTheme.Weekend : Color.White);
             g.DrawString($"{day:MM/dd (ddd)}", dayFont, dayBrush, x + 6, top + 2);
 
             var dayEvents = _events
@@ -177,9 +178,12 @@ public sealed class ScheduleOverlayForm : Form
 
         string[] weekdayNames = { "월", "화", "수", "목", "금", "토", "일" };
         using var weekdayBrush = new SolidBrush(UiTheme.SkyLight);
+        using var weekendHeaderBrush = new SolidBrush(UiTheme.Weekend);
         for (var i = 0; i < 7; i++)
         {
-            g.DrawString(weekdayNames[i], weekdayFont, weekdayBrush, i * columnWidth + 8, gridTop - 26);
+            // 월요일 시작 기준이라 인덱스 5=토요일, 6=일요일.
+            var brush = i >= 5 ? weekendHeaderBrush : weekdayBrush;
+            g.DrawString(weekdayNames[i], weekdayFont, brush, i * columnWidth + 8, gridTop - 26);
         }
 
         var firstOfMonth = new DateTime(_periodStart.Year, _periodStart.Month, 1);
@@ -203,8 +207,9 @@ public sealed class ScheduleOverlayForm : Form
 
             var date = new DateTime(_periodStart.Year, _periodStart.Month, dayNumber);
             var isToday = date.Date == DateTime.Today;
+            var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
-            using var dayBrush = new SolidBrush(isToday ? UiTheme.Orange : Color.White);
+            using var dayBrush = new SolidBrush(isToday ? UiTheme.Orange : isWeekend ? UiTheme.Weekend : Color.White);
             g.DrawString(dayNumber.ToString(), dayFont, dayBrush, cellRect.X + 6, cellRect.Y + 4);
 
             var dayEvents = _events
