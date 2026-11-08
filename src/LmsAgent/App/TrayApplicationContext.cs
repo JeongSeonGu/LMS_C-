@@ -611,6 +611,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         // 건너뛰고 비어 있는 채로 남아 있었다. 로그인 직후 반드시 한 번 다시 조회해야 한다.
         _workJournalService.RefreshNow();
         _ = _licenseGuardService.CheckAsync();
+        // "하루에 첫 로그인을 했을 때 자동 출력" 요구사항 — 예전에는 08:30~10:00라는
+        // 고정 시간대에만 인쇄를 시도해서, 실제 로그인 시각이 그 창을 벗어나면 그날은
+        // 인쇄가 안 됐다. 로그인(수동·자동 모두) 직후 곧바로 오늘 첫 인쇄인지 확인한다.
+        _autoPrintService.RefreshNow();
 
         var today = DateTime.Today.ToString("yyyy-MM-dd");
         if (_settings.ShowStartupNoticeModal && _settings.StartupNoticeSuppressedDate != today)

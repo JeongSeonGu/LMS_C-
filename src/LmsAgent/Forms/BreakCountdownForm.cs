@@ -60,6 +60,15 @@ public sealed class BreakCountdownForm : Form
             Show();
         }
 
+        // 쉬는 시간 동안 이미 전체화면으로 떠 있는 전자칠판 브라우저(다른 프로세스)보다
+        // 이 카운트다운이 화면 앞으로 나오도록 다시 맨 위로 올린다. TopMost를
+        // false→true로 토글하는 방식은(이 저장소에서 과거에 겪은 문제) 활성 창에
+        // WM_NCACTIVATE를 보내 다른 창을 깜빡이게 하거나 비활성으로 만들 수 있어,
+        // 활성 상태를 건드리지 않는 SetWindowPos(SWP_NOACTIVATE)만 쓴다.
+        NativeMethods.SetWindowPos(
+            Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+
         _timer.Start();
     }
 
