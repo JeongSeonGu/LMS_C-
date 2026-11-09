@@ -329,11 +329,43 @@ public sealed class UpdateService
         script.AppendLine("set WAITED=0");
         script.AppendLine(":waitloop");
         script.AppendLine("tasklist /FI \"IMAGENAME eq !EXE_NAME!\" 2>NUL | find /I \"!EXE_NAME!\" >NUL");
-        script.AppendLine("if errorlevel 1 goto copyfiles");
-        script.AppendLine("if !WAITED! GEQ 15 goto copyfiles");
+        script.AppendLine("if errorlevel 1 goto predelete");
+        script.AppendLine("if !WAITED! GEQ 15 goto predelete");
         script.AppendLine("timeout /t 1 /nobreak > NUL");
         script.AppendLine("set /a WAITED=WAITED+1");
         script.AppendLine("goto waitloop");
+        script.AppendLine(":predelete");
+        // ⚠ "다운로드는 되는데 새 버전이 적용되지 않고 '새 버전이 있습니다'가 무한
+        // 반복된다"는 보고의 원인 — 공정으로 짐작되는 부분: tasklist에서 프로세스가
+        // 사라진 걸 확인해도, 그 직후 OS가 실제 파일 핸들을 완전히 놓기까지 아주 짧은
+        // 지연이 있을 수 있고(특히 백신 실시간 검사가 끼어들면 더 길어질 수 있다),
+        // 그 상태에서 xcopy로 실행 파일을 덮어쓰려 하면 "잠겨 있어 덮어쓰기 실패"가
+        // 조용히 일어날 수 있다 — xcopy는 실패해도 그 파일 하나만 건너뛰고 나머지는
+        // 계속 복사하므로 전체 명령은 "성공"한 것처럼 끝나고, 아래 "파일이 존재하는가"
+        // 검사도 그대로 남아있는 "옛 버전 파일"을 보고 통과해 버린다. 그러면 새 버전인
+        // 줄 알고 재시작한 프로그램이 사실은 예전 그대로라서, 다음 실행 때도 여전히
+        // "새 버전이 있습니다"가 뜨고 — 이 과정이 끝없이 반복된다.
+        //
+        // 존재 여부만으로는 "덮어써졌다"는 걸 보장할 수 없으므로, xcopy 전에 먼저 실행
+        // 파일을 직접 삭제해서 "그 자리에 파일이 전혀 없는" 상태를 만든다. del이
+        // 성공하면(그 다음 더 이상 파일이 없으면) 잠금이 완전히 풀렸다는 뜻이고, 그
+        // 뒤의 xcopy는 "덮어쓰기"가 아니라 "새로 만들기"가 되므로 건너뛸 방법이 없다.
+        // del이 계속 실패하면(파일이 아직 거기 있으면) 잠금이 안 풀린 것이니 몇 초
+        // 더 기다렸다가 다시 시도하고, 그래도 안 되면 조용히 옛 버전으로 재시작하는
+        // 대신 오류를 남기고 멈춘다.
+        script.AppendLine("timeout /t 1 /nobreak > NUL");
+        script.AppendLine("set DELTRIES=0");
+        script.AppendLine(":delloop");
+        script.AppendLine("if not exist \"!INSTALL_DIR!\\!EXE_NAME!\" goto copyfiles");
+        script.AppendLine("del /F /Q \"!INSTALL_DIR!\\!EXE_NAME!\" 2>NUL");
+        script.AppendLine("if not exist \"!INSTALL_DIR!\\!EXE_NAME!\" goto copyfiles");
+        script.AppendLine("if !DELTRIES! GEQ 10 (");
+        script.AppendLine("  echo [%date% %time%] update failed: existing exe still locked after retries: !INSTALL_DIR!\\!EXE_NAME! >> \"!ERROR_LOG!\"");
+        script.AppendLine("  exit /b 1");
+        script.AppendLine(")");
+        script.AppendLine("set /a DELTRIES=DELTRIES+1");
+        script.AppendLine("timeout /t 1 /nobreak > NUL");
+        script.AppendLine("goto delloop");
         script.AppendLine(":copyfiles");
         script.AppendLine("xcopy /E /Y /I \"!COPY_SOURCE!\" \"!INSTALL_DIR!\"");
         script.AppendLine("if not exist \"!INSTALL_DIR!\\!EXE_NAME!\" (");
