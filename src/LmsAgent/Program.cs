@@ -46,6 +46,15 @@ internal static class Program
             RealtimeLog.Write($"[업데이트] 시작 시 확인 중 예외 발생: {ex.Message}");
         }
 
+        // "업데이트했는데 PC를 재시작하면 이전 버전으로 돌아간다"는 보고의 원인 —
+        // Windows 자동 실행(레지스트리 Run 키)에 등록된 경로가 지금 실제로 실행 중인
+        // exe 경로와 어긋나 있으면(예: 사용자가 새 배포 zip을 다른 폴더에 풀어 그걸
+        // 실행하기 시작한 경우), 평소에는 사용자가 새 폴더의 exe를 직접 실행하므로
+        // 새 버전이 보이지만, 재시작 시 자동 실행은 레지스트리에 남아있는 옛 경로를
+        // 그대로 띄워 예전 버전이 돌아온 것처럼 보인다. 매 실행마다 "지금 이 경로"로
+        // 다시 맞춰 두면 드리프트가 쌓이지 않는다.
+        AutoStartManager.RefreshRegisteredPathIfEnabled();
+
         // 업데이트가 없으면 트레이(최소화 상태)로 상시 실행합니다.
         Application.Run(new TrayApplicationContext(settings));
     }
