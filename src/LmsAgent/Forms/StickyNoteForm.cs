@@ -24,7 +24,7 @@ public sealed class StickyNoteForm : Form
     /// <summary>헤더의 + 버튼 — 새 메모를 하나 더 만들어 달라는 요청.</summary>
     public event EventHandler? NewNoteRequested;
 
-    /// <summary>이 메모를 완전히 삭제해 달라는 요청("…" 버튼 클릭 후 확인).</summary>
+    /// <summary>이 메모를 완전히 삭제해 달라는 요청(🗑 버튼 클릭 후 확인).</summary>
     public event EventHandler? DeleteRequested;
 
     /// <summary>내용·위치·크기가 바뀔 때마다 발생합니다(디바운스 저장용).</summary>
@@ -38,9 +38,9 @@ public sealed class StickyNoteForm : Form
         Dock = DockStyle.Left, Width = 30, Text = "+", FlatStyle = FlatStyle.Flat, ForeColor = TextColor,
     };
 
-    private readonly Button _menuButton = new()
+    private readonly Button _deleteButton = new()
     {
-        Dock = DockStyle.Right, Width = 30, Text = "…", FlatStyle = FlatStyle.Flat, ForeColor = TextColor,
+        Dock = DockStyle.Right, Width = 30, Text = "🗑", FlatStyle = FlatStyle.Flat, ForeColor = TextColor,
     };
 
     private readonly Button _closeButton = new()
@@ -77,14 +77,14 @@ public sealed class StickyNoteForm : Form
         _newButton.FlatAppearance.BorderSize = 0;
         _newButton.Font = new Font(_newButton.Font.FontFamily, 12F, FontStyle.Bold);
 
-        _menuButton.FlatAppearance.BorderSize = 0;
-        _menuButton.BackColor = HeaderColor;
+        _deleteButton.FlatAppearance.BorderSize = 0;
+        _deleteButton.BackColor = HeaderColor;
         _closeButton.FlatAppearance.BorderSize = 0;
         _closeButton.BackColor = HeaderColor;
 
         _header.Controls.Add(_newButton);
         _header.Controls.Add(_closeButton);
-        _header.Controls.Add(_menuButton);
+        _header.Controls.Add(_deleteButton);
 
         BuildToolbar();
 
@@ -94,7 +94,7 @@ public sealed class StickyNoteForm : Form
 
         _newButton.Click += (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty);
         _closeButton.Click += (_, _) => Hide();
-        _menuButton.Click += OnDeleteClicked;
+        _deleteButton.Click += OnDeleteClicked;
 
         // 헤더를 드래그해서 창을 옮긴다(실제 스티커 메모처럼).
         _header.MouseDown += (_, e) => { _dragging = true; _dragStart = e.Location; };
@@ -249,8 +249,9 @@ public sealed class StickyNoteForm : Form
     /// 당연하다 — 그 지연 메커니즘들은 "메뉴가 닫힌 뒤에 우리 콜백이 실행되게" 할 뿐,
     /// 크래시는 우리 콜백이 실행되기도 "전에" 메뉴 자신이 닫히는 그 과정 자체에서 났기
     /// 때문이다(`ContextMenuStrip`과 비활성화 전용 폼의 조합 자체가 문제). 항목이
-    /// 하나뿐이므로 아예 `ContextMenuStrip`을 쓰지 않고 "…" 버튼 클릭에서 바로 확인 후
-    /// 삭제하도록 바꿔, 이 조합 자체를 피했다.
+    /// 하나뿐이므로 아예 `ContextMenuStrip`을 쓰지 않고 버튼 클릭에서 바로 확인 후
+    /// 삭제하도록 바꿔, 이 조합 자체를 피했다. 이후 "삼점 메뉴(…)" 대신 바로 알아볼 수
+    /// 있는 🗑(휴지통) 아이콘 버튼으로 바꿨다.
     /// </summary>
     private void OnDeleteClicked(object? sender, EventArgs e)
     {
