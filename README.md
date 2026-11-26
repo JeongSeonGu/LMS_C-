@@ -641,7 +641,7 @@ C#은 두 가지 방법으로 "다른 곳에서 로그아웃됨"을 반영합니
   만듭니다). 각 메모는 헤더를 드래그해서 원하는 위치로 옮길 수 있습니다.
 - 메모 하단에는 **굵게(B) · 기울임(I) · 밑줄(U) · 취소선(S) · 글머리 기호(≡) · 이미지
   삽입(🖼)** 툴바가 있어 서식 있는 메모를 쓸 수 있습니다(`RichTextBox` 기반).
-- 헤더의 **"…"** 메뉴에서 그 메모만 확인 후 완전히 삭제할 수 있습니다. **×**는 삭제가
+- 헤더의 **"…"** 버튼을 누르면 그 메모만 확인 후 완전히 삭제할 수 있습니다. **×**는 삭제가
   아니라 숨기기입니다(내용은 보존됩니다).
 - 서버와 주고받지 않는 **순수 로컬 메모**입니다(`Services/StickyNoteService.cs`,
   `%AppData%\LmsAgent\notes\`— 메모별 RTF 파일 + 위치/크기를 담은 `manifest.json`).
@@ -656,23 +656,20 @@ C#은 두 가지 방법으로 "다른 곳에서 로그아웃됨"을 반영합니
   메모를 써 본 적 없는 사용자에게 로그인할 때마다 빈 메모 창이 갑자기 나타나면 안 되기
   때문입니다.
 
-> ⚠ **과거 버그(수정됨) — "메모 삭제를 누르면 오류가 남"**: 헤더 **"…"** 메뉴의 "메모 삭제"는
-> 그 메뉴를 띄운 메모 창 자신의 자식 버튼(`_menuButton`)에서 연 `ContextMenuStrip`의 클릭
-> 이벤트 안에서 바로 확인창을 띄우고 `DeleteRequested`를 호출했는데, 이 이벤트가 곧장
-> `StickyNoteService.DeleteNote`로 이어져 **그 메모 창 자신을 그 자리에서 `Dispose()`**
-> 했습니다. 그런데 이 시점엔 메모를 띄웠던 `ContextMenuStrip`이 아직 자신의 닫힘 처리
-> (`OnItemClicked` → `SetVisibleCore(false)`)를 끝내지 못한 채로 **이미 파괴된 소유 폼**을
-> 다시 건드리게 되어 `ObjectDisposedException`이 났습니다.
-> 1차로 확인창·삭제 요청을 `Control.BeginInvoke`로 한 박자 늦췄지만, 실제 예외 스택을
-> 받아보니 **그래도 재현**됐습니다 — `ToolStrip` 계열은 마우스 클릭을 추적하기 위해
-> 자체 메시지 필터를 두고 있어서, `BeginInvoke`로 올린 메시지가 일반 메시지 루프까지
-> 돌아가기도 전에 그 필터 안에서 먼저 처리돼 버릴 수 있기 때문입니다(즉 메뉴의 닫힘
-> 처리가 끝나기 "전"에 우리 콜백이 끼어들어 소유 폼을 지워버림). 지금은 일반 메시지
-> 루프(`WM_TIMER`)를 통해서만 깨어나는 1회성 `System.Windows.Forms.Timer`
-> (`Interval = 1`)로 확인창·삭제 요청을 미뤄서, `ToolStrip`의 마우스 메시지 필터와
-> 메뉴가 완전히 닫히는 과정이 모두 끝난 뒤에만 실행되도록 했습니다
-> (`Forms/StickyNoteForm.cs`) — WinForms에서 "팝업 메뉴 안에서 그 메뉴의 소유자를
-> 지우는" 상황에 대한 표준적인 해법입니다.
+> ⚠ **과거 버그(수정됨) — "메모 삭제를 누르면 오류가 남"**: 원래 헤더 **"…"** 버튼은
+> `ContextMenuStrip.Show()`로 팝업 메뉴를 띄우고, 그 메뉴의 "메모 삭제" 항목 클릭에서
+> 확인창을 띄운 뒤 `DeleteRequested`를 호출해 메모 창 자신을 `Dispose()`했습니다.
+> `StickyNoteForm`은 `ShowWithoutActivation`(절대 활성화되지 않는 TOOLWINDOW)인데,
+> 이런 폼에서 띄운 `ContextMenuStrip`은 항목 클릭으로 스스로 닫히는 과정
+> (`OnItemClicked` → `SetVisibleCore(false)` → `CreateHandle`)에서 이미 `Dispose`된
+> 상태를 건드리며 `ObjectDisposedException`을 냈습니다. 확인창·삭제 요청을
+> `Control.BeginInvoke`로, 그다음엔 1회성 `Timer`로 한 박자씩 늦춰 봤지만 **똑같은
+> 예외 스택으로 재현**됐습니다 — 당연한 결과였습니다. 그 크래시는 우리 콜백이
+> 실행되기 "전에" 메뉴가 닫히는 과정 자체에서 나는 것이라, 콜백을 아무리 늦춰도
+> 막을 수 없었습니다(`ContextMenuStrip`과 비활성화 전용 폼의 조합 자체가 문제).
+> 삭제 항목이 하나뿐이었으므로, 아예 `ContextMenuStrip`을 쓰지 않고 **"…" 버튼
+> 클릭에서 바로 확인창을 띄우고 삭제**하도록 바꿔 이 조합 자체를 피했습니다
+> (`Forms/StickyNoteForm.cs`).
 
 할일 조회는 실제 서버의 `SchoolCalendar/php/api/todos.php`(action=list) 코드를 확인해
 그대로 맞췄습니다(`Models/WorkSupport/TodoItem.cs`) — 서버 DB 컬럼은 `status`('pending'/'done')

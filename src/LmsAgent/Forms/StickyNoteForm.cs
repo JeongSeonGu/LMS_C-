@@ -24,7 +24,7 @@ public sealed class StickyNoteForm : Form
     /// <summary>헤더의 + 버튼 — 새 메모를 하나 더 만들어 달라는 요청.</summary>
     public event EventHandler? NewNoteRequested;
 
-    /// <summary>이 메모를 완전히 삭제해 달라는 요청("…" 메뉴 &gt; 메모 삭제, 확인 후).</summary>
+    /// <summary>이 메모를 완전히 삭제해 달라는 요청("…" 버튼 클릭 후 확인).</summary>
     public event EventHandler? DeleteRequested;
 
     /// <summary>내용·위치·크기가 바뀔 때마다 발생합니다(디바운스 저장용).</summary>
@@ -94,7 +94,7 @@ public sealed class StickyNoteForm : Form
 
         _newButton.Click += (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty);
         _closeButton.Click += (_, _) => Hide();
-        _menuButton.Click += OnMenuClicked;
+        _menuButton.Click += OnDeleteClicked;
 
         // 헤더를 드래그해서 창을 옮긴다(실제 스티커 메모처럼).
         _header.MouseDown += (_, e) => { _dragging = true; _dragStart = e.Location; };
@@ -238,43 +238,28 @@ public sealed class StickyNoteForm : Form
         }
     }
 
-    private void OnMenuClicked(object? sender, EventArgs e)
+    /// <summary>
+    /// ⚠ 과거(수정됨): 삭제 항목 하나뿐인데도 "…" 버튼에서 `ContextMenuStrip.Show()`로
+    /// 팝업 메뉴를 띄우고 그 메뉴 항목 클릭에서 삭제를 처리했다. 그런데 이 폼은
+    /// `ShowWithoutActivation`(절대 활성화되지 않는 TOOLWINDOW)이라, 그런 폼에서 띄운
+    /// `ContextMenuStrip`이 항목 클릭으로 스스로 닫히는 과정(`OnItemClicked` →
+    /// `SetVisibleCore(false)` → `CreateHandle`)에서 이미 Dispose된 상태를 건드려
+    /// `ObjectDisposedException`이 났다 — 클릭 핸들러 안에서 삭제를 `BeginInvoke`로,
+    /// 그다음엔 1회성 `Timer`로 늦춰 봐도 **똑같은 스택으로 재현**됐는데, 돌이켜보면
+    /// 당연하다 — 그 지연 메커니즘들은 "메뉴가 닫힌 뒤에 우리 콜백이 실행되게" 할 뿐,
+    /// 크래시는 우리 콜백이 실행되기도 "전에" 메뉴 자신이 닫히는 그 과정 자체에서 났기
+    /// 때문이다(`ContextMenuStrip`과 비활성화 전용 폼의 조합 자체가 문제). 항목이
+    /// 하나뿐이므로 아예 `ContextMenuStrip`을 쓰지 않고 "…" 버튼 클릭에서 바로 확인 후
+    /// 삭제하도록 바꿔, 이 조합 자체를 피했다.
+    /// </summary>
+    private void OnDeleteClicked(object? sender, EventArgs e)
     {
-        // ContextMenuStrip.Show()는 비동기(사용자가 닫을 때까지 열려 있음)이므로 using으로
-        // 즉시 Dispose하면 안 된다 — 닫힐 때(Closed) 스스로 정리하도록 한다.
-        var menu = new ContextMenuStrip();
-        menu.Closed += (_, _) => menu.Dispose();
-        menu.Items.Add("메모 삭제", null, (_, _) =>
+        var confirm = MessageBox.Show(this, "이 메모를 삭제하시겠습니까? 되돌릴 수 없습니다.",
+            "메모 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm == DialogResult.Yes)
         {
-            // ⚠ 1차 시도: BeginInvoke로 한 박자 늦추면 될 줄 알았으나 재현되었다 — 실제
-            // 예외 스택을 보면 ContextMenuStrip이 스스로 닫히는 처리(OnItemClicked →
-            // SetVisibleCore(false) → CreateHandle)가 "그 메뉴는 이미 Dispose된 상태"로
-            // 끝까지 실행되지 못해 터진다. ToolStrip 계열은 마우스 추적을 위해 자체
-            // 메시지 필터를 두고 있어서, Control.BeginInvoke로 올린 메시지가 (일반
-            // 메시지 루프까지 돌아가기 전에) 이 필터 안에서 먼저 처리되어 버릴 수
-            // 있다 — 즉 "클릭 처리와 메뉴가 닫히는 과정이 아직 끝나지 않은 도중"에
-            // 우리 콜백이 끼어들어 메모 폼(소유자)을 Dispose해 버리고, 그 다음 되돌아간
-            // 바깥의 SetVisibleCore(false)가 "이미 파괴된" 메뉴를 다시 건드리다 죽는다.
-            // 일반 메시지 루프(WM_TIMER)를 통해서만 깨어나는 1회성 타이머로 미루면,
-            // ToolStrip의 마우스 메시지 필터가 끝나고 메뉴가 완전히 닫힌 뒤에만
-            // 실행되는 것이 보장된다 — WinForms에서 "팝업 메뉴 안에서 그 메뉴의
-            // 소유자를 지우는" 상황에 대한 표준적인 해법.
-            var deferred = new System.Windows.Forms.Timer { Interval = 1 };
-            deferred.Tick += (_, _) =>
-            {
-                deferred.Stop();
-                deferred.Dispose();
-
-                var confirm = MessageBox.Show(this, "이 메모를 삭제하시겠습니까? 되돌릴 수 없습니다.",
-                    "메모 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (confirm == DialogResult.Yes)
-                {
-                    DeleteRequested?.Invoke(this, EventArgs.Empty);
-                }
-            };
-            deferred.Start();
-        });
-        menu.Show(_menuButton, new Point(0, _menuButton.Height));
+            DeleteRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void ClearPlaceholder()
