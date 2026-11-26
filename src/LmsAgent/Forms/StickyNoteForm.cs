@@ -246,23 +246,33 @@ public sealed class StickyNoteForm : Form
         menu.Closed += (_, _) => menu.Dispose();
         menu.Items.Add("메모 삭제", null, (_, _) =>
         {
-            // ⚠ 이 핸들러는 메뉴 항목(ContextMenuStrip) 클릭으로 호출되는데, 그 메뉴는
-            // 이 폼(this)의 자식 버튼(_menuButton)에서 띄운 것이다. 여기서 바로
-            // DeleteRequested를 호출하면 StickyNoteService가 곧장 note.Dispose()로
-            // 이 폼 자체를 파괴하는데, 그 시점에 메뉴는 아직 자신의 Closed 처리(위
-            // menu.Dispose() 등)를 끝내지 못한 채 "이미 파괴된 소유 폼"을 참조하게 되어
-            // "메모 삭제를 눌렀더니 오류가 난다"는 증상으로 이어졌다. 확인창·삭제 요청을
-            // BeginInvoke로 한 박자 늦추면, 이 클릭 처리와 메뉴가 완전히 닫히는 과정이
-            // 먼저 끝난 뒤에야 실행되어 이런 충돌이 생기지 않는다.
-            BeginInvoke(() =>
+            // ⚠ 1차 시도: BeginInvoke로 한 박자 늦추면 될 줄 알았으나 재현되었다 — 실제
+            // 예외 스택을 보면 ContextMenuStrip이 스스로 닫히는 처리(OnItemClicked →
+            // SetVisibleCore(false) → CreateHandle)가 "그 메뉴는 이미 Dispose된 상태"로
+            // 끝까지 실행되지 못해 터진다. ToolStrip 계열은 마우스 추적을 위해 자체
+            // 메시지 필터를 두고 있어서, Control.BeginInvoke로 올린 메시지가 (일반
+            // 메시지 루프까지 돌아가기 전에) 이 필터 안에서 먼저 처리되어 버릴 수
+            // 있다 — 즉 "클릭 처리와 메뉴가 닫히는 과정이 아직 끝나지 않은 도중"에
+            // 우리 콜백이 끼어들어 메모 폼(소유자)을 Dispose해 버리고, 그 다음 되돌아간
+            // 바깥의 SetVisibleCore(false)가 "이미 파괴된" 메뉴를 다시 건드리다 죽는다.
+            // 일반 메시지 루프(WM_TIMER)를 통해서만 깨어나는 1회성 타이머로 미루면,
+            // ToolStrip의 마우스 메시지 필터가 끝나고 메뉴가 완전히 닫힌 뒤에만
+            // 실행되는 것이 보장된다 — WinForms에서 "팝업 메뉴 안에서 그 메뉴의
+            // 소유자를 지우는" 상황에 대한 표준적인 해법.
+            var deferred = new System.Windows.Forms.Timer { Interval = 1 };
+            deferred.Tick += (_, _) =>
             {
+                deferred.Stop();
+                deferred.Dispose();
+
                 var confirm = MessageBox.Show(this, "이 메모를 삭제하시겠습니까? 되돌릴 수 없습니다.",
                     "메모 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (confirm == DialogResult.Yes)
                 {
                     DeleteRequested?.Invoke(this, EventArgs.Empty);
                 }
-            });
+            };
+            deferred.Start();
         });
         menu.Show(_menuButton, new Point(0, _menuButton.Height));
     }
