@@ -15,6 +15,21 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // 디버거 없이(배포된 exe로) 실행 중에 예상치 못한 예외가 나면, 예전에는 아무 단서도
+        // 없이 조용히 죽거나 운영체제의 기본 오류 창만 떴다 — 사용자가 원인을 알려주고
+        // 싶어도 보여줄 내용이 없었다. UI 스레드에서 처리되지 않은 예외를 여기서 잡아
+        // realtime.log에 전체 스택 추적을 남기고, 클립보드에도 복사해 두어 트레이 메뉴의
+        // "실시간 연동 로그 열기"로 바로 확인하거나 그대로 붙여넣어 보낼 수 있게 한다.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => HandleUnhandledException(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex)
+            {
+                HandleUnhandledException(ex);
+            }
+        };
+
         using var singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var isNewInstance);
         if (!isNewInstance)
         {
@@ -57,5 +72,27 @@ internal static class Program
 
         // 업데이트가 없으면 트레이(최소화 상태)로 상시 실행합니다.
         Application.Run(new TrayApplicationContext(settings));
+    }
+
+    private static void HandleUnhandledException(Exception ex)
+    {
+        RealtimeLog.Write($"[예외] 처리되지 않은 예외가 발생했습니다:{Environment.NewLine}{ex}");
+
+        try
+        {
+            Clipboard.SetText(ex.ToString());
+        }
+        catch
+        {
+            // 클립보드 복사 실패는 무시한다(실시간 연동 로그에는 이미 남았다).
+        }
+
+        MessageBox.Show(
+            "예상치 못한 오류가 발생했습니다. 프로그램은 계속 실행됩니다.\n\n" +
+            "자세한 내용(스택 추적)은 클립보드에 복사되었고, 트레이 메뉴 > " +
+            "\"실시간 연동 로그 열기\"에서도 확인할 수 있습니다.\n" +
+            "개발자에게 전달할 때는 복사된 내용을 그대로 붙여넣어 주세요.\n\n" +
+            ex.Message,
+            "LMS Agent 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 }
