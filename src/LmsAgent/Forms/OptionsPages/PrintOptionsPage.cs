@@ -40,9 +40,11 @@ public sealed class PrintOptionsPage : UserControl, IOptionsPage
 
         var hint = new Label
         {
-            Left = 20, Top = 85, Width = 380, Height = 40,
-            Text = "체크 시 평일 08:30~10:00 사이 프로그램을 처음 실행할 때 선택한 프린터로\n" +
-                   "그날 나의 학사 업무 일정을 자동으로 출력합니다.",
+            Left = 20, Top = 85, Width = 380, Height = 56,
+            Text = "체크 시 평일 하루 중 첫 로그인(수동·자동 모두) 직후 선택한 프린터로\n" +
+                   "그날의 \"수업지도/메모/업무/학생 체크사항/상담 및 생활지도\" 칸으로 구성된\n" +
+                   "일일 업무 일지 양식을 출력하고, 그 중 오늘의 담당업무 일정·할일은 자동으로\n" +
+                   "채워 넣습니다.",
         };
         UiTheme.StyleHintLabel(hint);
         Controls.Add(hint);

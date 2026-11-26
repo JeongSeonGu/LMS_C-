@@ -246,12 +246,23 @@ public sealed class StickyNoteForm : Form
         menu.Closed += (_, _) => menu.Dispose();
         menu.Items.Add("메모 삭제", null, (_, _) =>
         {
-            var confirm = MessageBox.Show(this, "이 메모를 삭제하시겠습니까? 되돌릴 수 없습니다.",
-                "메모 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (confirm == DialogResult.Yes)
+            // ⚠ 이 핸들러는 메뉴 항목(ContextMenuStrip) 클릭으로 호출되는데, 그 메뉴는
+            // 이 폼(this)의 자식 버튼(_menuButton)에서 띄운 것이다. 여기서 바로
+            // DeleteRequested를 호출하면 StickyNoteService가 곧장 note.Dispose()로
+            // 이 폼 자체를 파괴하는데, 그 시점에 메뉴는 아직 자신의 Closed 처리(위
+            // menu.Dispose() 등)를 끝내지 못한 채 "이미 파괴된 소유 폼"을 참조하게 되어
+            // "메모 삭제를 눌렀더니 오류가 난다"는 증상으로 이어졌다. 확인창·삭제 요청을
+            // BeginInvoke로 한 박자 늦추면, 이 클릭 처리와 메뉴가 완전히 닫히는 과정이
+            // 먼저 끝난 뒤에야 실행되어 이런 충돌이 생기지 않는다.
+            BeginInvoke(() =>
             {
-                DeleteRequested?.Invoke(this, EventArgs.Empty);
-            }
+                var confirm = MessageBox.Show(this, "이 메모를 삭제하시겠습니까? 되돌릴 수 없습니다.",
+                    "메모 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (confirm == DialogResult.Yes)
+                {
+                    DeleteRequested?.Invoke(this, EventArgs.Empty);
+                }
+            });
         });
         menu.Show(_menuButton, new Point(0, _menuButton.Height));
     }
